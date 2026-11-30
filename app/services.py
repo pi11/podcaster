@@ -257,10 +257,20 @@ class SourceService:
         return source
 
     @staticmethod
-    async def create(url: str, name: str, only_related: bool = False) -> Source:
+    async def create(
+        url: str,
+        name: str,
+        only_related: bool = False,
+        *,
+        tg_channel_id: Optional[int] = None,
+        min_duration: int = 0,
+    ) -> Optional[Source]:
         """Create new source"""
         try:
-            return await Source.create(url=url, name=name, only_related=only_related)
+            return await Source.create(
+                url=url, name=name, only_related=only_related,
+                tg_channel_id=tg_channel_id, min_duration=min_duration,
+            )
         except IntegrityError:
             # Handle duplicate URL
             return None

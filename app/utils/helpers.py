@@ -32,13 +32,13 @@ def inject_template_context(context):
     return context
 
 
-async def init_db():
+async def init_db(*, global_fallback: bool = False):
     """Initialize database connection"""
     logger.info("Initializing database connection")
 
     await Tortoise.init(
         config=TORTOISE_ORM,
-        # _enable_global_fallback=True,
+        _enable_global_fallback=global_fallback,
     )
     logger.info("Database connection established")
 

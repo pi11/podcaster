@@ -408,12 +408,13 @@ def add_categories(verbose: bool, active_only: bool):
 @cli.command()
 @click.option("--verbose", "-v", is_flag=True, help="Enable verbose output")
 @click.option("--watch", "-w", is_flag=True, help="Run continuously every 20 seconds")
+@click.option("--podcast-id", type=int, help="Process only this podcast")
 @click.option(
     "--compress/--no-compress",
     default=True,
     help="Enable or disable compression for large files",
 )
-def process_files(verbose: bool, watch: bool, compress: bool):
+def process_files(verbose: bool, watch: bool, podcast_id: Optional[int], compress: bool):
     """Process podcast files: compress large files and embed metadata."""
     logger = setup_logging(verbose)
 
@@ -421,9 +422,12 @@ def process_files(verbose: bool, watch: bool, compress: bool):
         await init_db()
 
         try:
-            podcasts = await Podcast.filter(
+            query = Podcast.filter(
                 is_active=True, is_posted=False, is_processed=False, is_downloaded=True
             )
+            if podcast_id is not None:
+                query = query.filter(id=podcast_id)
+            podcasts = await query
 
             if not podcasts:
                 if verbose:
@@ -564,6 +568,11 @@ def download_youtube(
 
                 # Ensure output directory exists
                 os.makedirs(OUTPUT_DIR, exist_ok=True)
+
+                if tg_channel:
+                    tg_channel_obj = await TgChannel.filter(id=tg_channel).first()
+                    if tg_channel_obj is None:
+                        raise click.ClickException("Telegram channel not found")
 
                 downloaded = await download_single_url(
                     url,
@@ -1216,6 +1225,8 @@ async def download_single_url(
 
         # Check if podcast already exists
         existing_podcast = await Podcast.filter(url=url).first()
+        if existing_podcast is None and video_info.get("id"):
+            existing_podcast = await Podcast.filter(yt_id=video_info["id"]).first()
         if existing_podcast:
             logger.info(f"Podcast already exists: {existing_podcast.name}")
             existing_file = existing_podcast.file

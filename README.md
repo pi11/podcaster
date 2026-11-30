@@ -41,6 +41,7 @@ Create a `.env` file:
 DB_URL=postgres://username:password@localhost:5432/podcaster
 TG_TOKEN=your_telegram_bot_token
 TG_CHANNEL=@your_channel_name
+TG_ADMIN_IDS=123456789
 DEBUG=False
 MEDIA_DIR=media
 POT_PROVIDER_URL=http://127.0.0.1:4416
@@ -86,6 +87,28 @@ If YouTube channel discovery ends with an HTTP 404 after yt-dlp's retries,
 that source is disabled for future download runs. Re-enable it from `/sources`
 after correcting its URL or when the channel becomes available again. Apply
 database migrations before running this version of the downloader.
+
+### Telegram editors
+
+Set `TG_ADMIN_IDS` to the Telegram numeric user ID of each bot administrator
+(comma separated for several admins). Apply migrations with
+`PYTHONPATH=. aerich upgrade` and restart the bot. Send `/start` to the bot to
+see your own ID. The administrator can use `/channels` to see internal channel
+IDs, then `/addmoderator USER_ID CHANNEL_ID` to assign an editor to one channel.
+Running the command again changes that editor's channel. Use
+`/removemoderator USER_ID` to revoke access.
+
+Editors send a YouTube video URL in a private chat with the bot. The bot
+downloads and processes its audio using the existing CLI pipeline and queues
+it for publishing. `/list` shows other pending, processed audio for the
+editor's channel when the file is under 50 MB. Each entry has **Загрузить**
+(queue for the bot's posting job) and **Скрыть** (deactivate). Editors cannot
+manage another channel. The bot must be an administrator of each destination
+channel with permission to post messages.
+
+Editors can add a YouTube channel as a source with
+`/addchannel https://www.youtube.com/@example [optional name]`. It is assigned
+to their Telegram channel and picked up by the next regular download run.
 
 ### Proxy management
 

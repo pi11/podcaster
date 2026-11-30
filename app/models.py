@@ -85,6 +85,18 @@ class TgChannel(models.Model):
         table = "tgchannel"
 
 
+class Moderator(models.Model):
+    """Telegram user allowed to manage podcasts for one channel."""
+
+    user_id = fields.BigIntField(pk=True)
+    tg_channel = fields.ForeignKeyField(
+        "models.TgChannel", related_name="moderators", on_delete=fields.CASCADE
+    )
+
+    class Meta:
+        table = "moderator"
+
+
 class Source(models.Model):
     """Sources (youtube channels)"""
 
