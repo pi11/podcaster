@@ -410,18 +410,15 @@ async def sources_toggle(request, source_id):
 
 
 # Podcast routes
-def podcast_list_url(tg_id=0, source_id=0, under_50mb=False, page=None):
-    """Build a podcast list URL from supported filters and page number."""
-    params = {}
-    if tg_id:
-        params["tg_id"] = tg_id
-    elif source_id:
-        params["source_id"] = source_id
-    if under_50mb:
-        params["under_50mb"] = 1
-    if page is not None and page > 1:
-        params["page"] = page
-    return "/podcasts" + (f"?{urlencode(params)}" if params else "")
+# Query parameter -> Podcast boolean field, with labels for the filter form.
+PODCAST_STATUS_PARAMS = {
+    "active": ("is_active", "Активен", "Неактивен"),
+    "posted": ("is_posted", "Загружен в TG", "Не загружен в TG"),
+    "awaiting": ("is_awaiting_post", "Ожидает загрузки", "Не ожидает загрузки"),
+    "downloaded": ("is_downloaded", "Скачан", "Не скачан"),
+    "processed": ("is_processed", "Обработан", "Не обработан"),
+}
+PODCAST_SEARCH_MAX_LENGTH = 200
 
 
 def positive_int(value, default=0):
@@ -431,40 +428,86 @@ def positive_int(value, default=0):
         return default
 
 
+def parse_podcast_filters(args):
+    """Read the podcast list filters from query arguments."""
+    filters = {
+        "tg_id": positive_int(args.get("tg_id")),
+        "source_id": positive_int(args.get("source_id")),
+        "under_50mb": args.get("under_50mb") == "1",
+        "q": (args.get("q") or "").strip()[:PODCAST_SEARCH_MAX_LENGTH],
+    }
+    for param in PODCAST_STATUS_PARAMS:
+        value = args.get(param)
+        filters[param] = value if value in ("0", "1") else ""
+    return filters
+
+
+def podcast_list_url(filters, page=None):
+    """Build a podcast list URL from parsed filters and a page number."""
+    params = {}
+    if filters.get("tg_id"):
+        params["tg_id"] = filters["tg_id"]
+    elif filters.get("source_id"):
+        params["source_id"] = filters["source_id"]
+    if filters.get("under_50mb"):
+        params["under_50mb"] = 1
+    if filters.get("q"):
+        params["q"] = filters["q"]
+    for param in PODCAST_STATUS_PARAMS:
+        if filters.get(param):
+            params[param] = filters[param]
+    if page is not None and page > 1:
+        params["page"] = page
+    return "/podcasts" + (f"?{urlencode(params)}" if params else "")
+
+
 @bp.route("/podcasts", methods=["GET"])
 async def podcasts_list(request):
-    """Render podcasts list"""
-    source_id = positive_int(request.args.get("source_id"))
-    tg_id = positive_int(request.args.get("tg_id"))
+    """Render podcasts list with search and filters."""
+    filters = parse_podcast_filters(request.args)
     page = positive_int(request.args.get("page"), 1)
-    under_50mb = request.args.get("under_50mb") == "1"
+    statuses = {
+        PODCAST_STATUS_PARAMS[param][0]: filters[param] == "1"
+        for param in PODCAST_STATUS_PARAMS
+        if filters[param]
+    }
     podcasts, total, page, total_pages = await PodcastService.get_page(
         page=page,
-        tg_id=tg_id,
-        source_id=source_id,
-        under_50mb=under_50mb,
+        tg_id=filters["tg_id"],
+        source_id=filters["source_id"],
+        under_50mb=filters["under_50mb"],
+        search=filters["q"],
+        statuses=statuses,
     )
-    current_url = podcast_list_url(tg_id, source_id, under_50mb, page)
+    current_url = podcast_list_url(filters, page)
     return await render(
         "podcasts/list.html",
         context=inj(
             {
+                **filters,
+                "filters": filters,
+                "status_params": PODCAST_STATUS_PARAMS,
+                "has_filters": bool(
+                    filters["under_50mb"]
+                    or filters["q"]
+                    or any(filters[param] for param in PODCAST_STATUS_PARAMS)
+                ),
+                "reset_url": podcast_list_url(
+                    {"tg_id": filters["tg_id"], "source_id": filters["source_id"]}
+                ),
                 "podcasts": podcasts,
                 "tgs": await TgService.get_all(),
-                "tg_id": tg_id,
-                "source_id": source_id,
-                "under_50mb": under_50mb,
                 "page": page,
                 "total": total,
                 "total_pages": total_pages,
                 "page_links": [
-                    (number, podcast_list_url(tg_id, source_id, under_50mb, number))
+                    (number, podcast_list_url(filters, number))
                     for number in range(max(1, page - 2), min(total_pages, page + 2) + 1)
                 ],
-                "first_url": podcast_list_url(tg_id, source_id, under_50mb, 1),
-                "prev_url": podcast_list_url(tg_id, source_id, under_50mb, page - 1),
-                "next_url": podcast_list_url(tg_id, source_id, under_50mb, page + 1),
-                "last_url": podcast_list_url(tg_id, source_id, under_50mb, total_pages),
+                "first_url": podcast_list_url(filters, 1),
+                "prev_url": podcast_list_url(filters, page - 1),
+                "next_url": podcast_list_url(filters, page + 1),
+                "last_url": podcast_list_url(filters, total_pages),
                 "return_query": current_url.partition("?")[2],
             }
         ),
@@ -492,9 +535,7 @@ async def podcasts_update_channel(request, podcast_id):
 
     return response.redirect(
         podcast_list_url(
-            tg_id=positive_int(request.args.get("tg_id")),
-            source_id=positive_int(request.args.get("source_id")),
-            under_50mb=request.args.get("under_50mb") == "1",
+            parse_podcast_filters(request.args),
             page=positive_int(request.args.get("page"), 1),
         )
     )

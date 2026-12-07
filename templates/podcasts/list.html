@@ -1,9 +1,18 @@
 {% extends "base.html" %}
 {% block content %}
-<form class="podcast-filters" method="get" action="/podcasts">
+<form class="podcast-filters" method="get" action="/podcasts" role="search">
   {% if tg_id %}<input type="hidden" name="tg_id" value="{{ tg_id }}">{% elif source_id %}<input type="hidden" name="source_id" value="{{ source_id }}">{% endif %}
+  <input type="search" name="q" value="{{ q }}" maxlength="200" placeholder="Поиск по названию или описанию" aria-label="Поиск по названию или описанию" class="podcast-search">
+  {% for param, (field, yes_label, no_label) in status_params.items() %}
+  <select name="{{ param }}" aria-label="{{ yes_label }}">
+    <option value="" {% if not filters[param] %}selected{% endif %}>{{ yes_label }}: все</option>
+    <option value="1" {% if filters[param] == "1" %}selected{% endif %}>{{ yes_label }}</option>
+    <option value="0" {% if filters[param] == "0" %}selected{% endif %}>{{ no_label }}</option>
+  </select>
+  {% endfor %}
   <label><input type="checkbox" name="under_50mb" value="1" {% if under_50mb %}checked{% endif %}> Только подкасты меньше 50 MB</label>
   <button type="submit" class="button">Применить</button>
+  {% if has_filters %}<a href="{{ reset_url }}">Сбросить</a>{% endif %}
 </form>
 <p>Найдено: {{ total }}</p>
 {% include "podcasts/pod-list.html" %}

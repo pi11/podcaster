@@ -186,8 +186,20 @@ tr:hover {
 .podcast-filters {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 12px;
     margin-bottom: 12px;
+}
+
+.podcast-filters .podcast-search {
+    flex: 1 1 280px;
+    min-width: 200px;
+    padding: 6px;
+}
+
+.podcast-filters select {
+    width: auto;
+    padding: 6px;
 }
 
 .podcast-filters input[type="checkbox"] {

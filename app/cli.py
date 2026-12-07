@@ -510,7 +510,9 @@ def process_files(verbose: bool, watch: bool, podcast_id: Optional[int], compres
 @cli.command("download")
 @click.option("--source-id", type=int, help="Download from specific source ID only")
 @click.option("--url", help="Download from specific URL")
-@click.option("--tg-channel", help="Telegram channel ID for URL downloads")
+@click.option(
+    "--tg-channel", type=int, help="Telegram channel ID (database id) for URL downloads"
+)
 @click.option("--quality", default="64", help="Audio quality in kbps")
 @click.option("--proxy", help="Override database proxies for this run")
 @click.option("--random_sort", is_flag=True, help="Sort sources randomly")
@@ -1229,6 +1231,18 @@ async def download_single_url(
             existing_podcast = await Podcast.filter(yt_id=video_info["id"]).first()
         if existing_podcast:
             logger.info(f"Podcast already exists: {existing_podcast.name}")
+            if (
+                tg_channel_obj
+                and existing_podcast.tg_channel_id != tg_channel_obj.id
+            ):
+                logger.info(
+                    "Attaching existing podcast id=%s to Telegram channel id=%s (was %s)",
+                    existing_podcast.id,
+                    tg_channel_obj.id,
+                    existing_podcast.tg_channel_id,
+                )
+                existing_podcast.tg_channel_id = tg_channel_obj.id
+                await existing_podcast.save(update_fields=["tg_channel_id"])
             existing_file = existing_podcast.file
             if (
                 existing_podcast.is_downloaded

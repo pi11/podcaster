@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 
 from typing import List, Optional, Dict, Any
 from tortoise.exceptions import DoesNotExist, IntegrityError
+from tortoise.expressions import Q
 from tortoise.contrib.postgres.functions import Random
 
 from app.models import (
@@ -313,6 +314,16 @@ class SourceService:
             return False
 
 
+# Boolean Podcast fields the list page can filter on.
+PODCAST_STATUS_FILTERS = (
+    "is_active",
+    "is_posted",
+    "is_awaiting_post",
+    "is_downloaded",
+    "is_processed",
+)
+
+
 class PodcastService:
     """Service for podcast operations"""
 
@@ -323,8 +334,15 @@ class PodcastService:
         tg_id: int = 0,
         source_id: int = 0,
         under_50mb: bool = False,
+        search: str = "",
+        statuses: Optional[Dict[str, bool]] = None,
     ):
-        """Return a page of podcasts using the list's existing filters."""
+        """Return a page of podcasts matching the list filters.
+
+        ``search`` matches the title or description (case-insensitive).
+        ``statuses`` maps a boolean Podcast field from PODCAST_STATUS_FILTERS
+        to the required value; fields left out are not filtered.
+        """
         query = Podcast.all()
         if tg_id:
             query = query.filter(
@@ -342,6 +360,16 @@ class PodcastService:
 
         if under_50mb:
             query = query.filter(filesize__lt=50_000_000)
+
+        search = (search or "").strip()
+        if search:
+            query = query.filter(
+                Q(name__icontains=search) | Q(description__icontains=search)
+            )
+
+        for field, value in (statuses or {}).items():
+            if field in PODCAST_STATUS_FILTERS:
+                query = query.filter(**{field: value})
 
         total = await query.count()
         total_pages = max(1, (total + per_page - 1) // per_page)
