@@ -16,6 +16,10 @@
       Автопостинг
     </label>
   </td>
+  <td>
+    <span class="tg-view">{{ tg.publish_interval_hours }} ч</span>
+    <input class="tg-edit" form="tg-form-{{ tg.id }}" type="number" name="publish_interval_hours" value="{{ tg.publish_interval_hours }}" min="1" max="720" step="1" required hidden>
+  </td>
   <td><a href="/sources?channel_id={{ tg.id }}">Источники</a></td>
   <td>
     <form id="tg-form-{{ tg.id }}" hx-post="/tg/{{ tg.id }}"

@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 
 from typing import List, Optional, Dict, Any
 from tortoise.exceptions import DoesNotExist, IntegrityError
+from tortoise.transactions import in_transaction
 from tortoise.expressions import Q
 from tortoise.contrib.postgres.functions import Random
 
@@ -20,6 +21,17 @@ from app.models import (
 )
 
 PUBLICATION_SPEED = 60 * 4  # 4 hourse
+PUBLISH_INTERVAL_DEFAULT_HOURS = 6
+PUBLISH_INTERVAL_MAX_HOURS = 24 * 30
+
+
+def parse_publish_interval(value) -> Optional[int]:
+    """Validate a channel publish interval in whole hours (1..30 days)."""
+    try:
+        hours = int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+    return hours if 1 <= hours <= PUBLISH_INTERVAL_MAX_HOURS else None
 
 
 class ProxyService:
@@ -407,18 +419,83 @@ class PodcastService:
         ).order_by("publication_date")
 
     @staticmethod
-    async def get_post() -> List[Podcast]:
-        """Get podcasts ready for posting"""
+    async def get_post() -> Optional[Podcast]:
+        """Get the next podcast due for posting (queued now or scheduled time reached)."""
         return (
             await Podcast.filter(
+                Q(scheduled_at__isnull=True) | Q(scheduled_at__lte=datetime.now()),
                 is_active=True,
                 is_posted=False,
                 is_processed=True,
                 is_awaiting_post=True,
             )
-            .order_by("publication_date")
+            .order_by("scheduled_at", "publication_date")
             .first()
         )
+
+    @staticmethod
+    async def last_publication_in_channel(tg_channel_id: int) -> Optional[datetime]:
+        """Latest moment the channel has posted or has a post scheduled."""
+        posted = (
+            await Podcast.filter(tg_channel_id=tg_channel_id, is_posted=True)
+            .order_by("-publication_date")
+            .first()
+        )
+        scheduled = (
+            await Podcast.filter(
+                tg_channel_id=tg_channel_id,
+                is_active=True,
+                is_posted=False,
+                is_awaiting_post=True,
+                scheduled_at__isnull=False,
+            )
+            .order_by("-scheduled_at")
+            .first()
+        )
+        moments = [
+            moment
+            for moment in (
+                posted.publication_date if posted else None,
+                scheduled.scheduled_at if scheduled else None,
+            )
+            if moment is not None
+        ]
+        return max(moments) if moments else None
+
+    @staticmethod
+    async def schedule(id: int, tg_channel_id: Optional[int] = None) -> Optional[Podcast]:
+        """Schedule a podcast at last channel publication + channel publish interval.
+
+        The slot is never in the past: if the channel has been quiet longer than
+        its interval, the podcast is due immediately. Already queued podcasts are
+        returned unchanged. Returns None when the podcast cannot be scheduled
+        (missing, posted, hidden, without a channel, or not in tg_channel_id).
+        """
+        async with in_transaction():
+            podcast = await Podcast.filter(id=id).first()
+            if (
+                podcast is None
+                or podcast.tg_channel_id is None
+                or podcast.is_posted
+                or not podcast.is_active
+                or (tg_channel_id is not None and podcast.tg_channel_id != tg_channel_id)
+            ):
+                return None
+            # Lock the channel row so concurrent requests get consecutive slots,
+            # then re-read the podcast in case another request already queued it.
+            channel = await TgChannel.select_for_update().get(id=podcast.tg_channel_id)
+            await podcast.refresh_from_db()
+            if podcast.is_awaiting_post or podcast.is_posted:
+                return podcast if podcast.is_awaiting_post else None
+            now = datetime.now().replace(microsecond=0)
+            last = await PodcastService.last_publication_in_channel(channel.id)
+            slot = now
+            if last is not None:
+                slot = max(now, last + timedelta(hours=channel.publish_interval_hours))
+            podcast.scheduled_at = slot
+            podcast.is_awaiting_post = True
+            await podcast.save(update_fields=["scheduled_at", "is_awaiting_post"])
+            return podcast
 
     @staticmethod
     async def check_theme(id: int) -> bool:
@@ -594,6 +671,7 @@ class PodcastService:
         try:
             podcast = await Podcast.get(id=id)
             podcast.is_awaiting_post = True
+            podcast.scheduled_at = None  # post right away, even if it was scheduled
             await podcast.save()
             return podcast
         except DoesNotExist:
@@ -643,23 +721,38 @@ class TgService:
             return None
 
     @staticmethod
-    async def create(tg_id: str, name: str, auto_post: bool = False) -> Optional[TgChannel]:
+    async def create(
+        tg_id: str,
+        name: str,
+        auto_post: bool = False,
+        publish_interval_hours: int = PUBLISH_INTERVAL_DEFAULT_HOURS,
+    ) -> Optional[TgChannel]:
         """Create new tg"""
         try:
-            return await TgChannel.create(tg_id=tg_id, name=name, auto_post=auto_post)
+            return await TgChannel.create(
+                tg_id=tg_id,
+                name=name,
+                auto_post=auto_post,
+                publish_interval_hours=publish_interval_hours,
+            )
         except IntegrityError:
             return None
 
     @staticmethod
     async def update(
-        id: int, tg_id: str, name: str, auto_post: bool
+        id: int,
+        tg_id: str,
+        name: str,
+        auto_post: bool,
+        publish_interval_hours: int = PUBLISH_INTERVAL_DEFAULT_HOURS,
     ) -> Optional[TgChannel]:
-        """Update a Telegram channel, including its posting preference."""
+        """Update a Telegram channel, including its posting preferences."""
         try:
             tg = await TgChannel.get(id=id)
             tg.tg_id = tg_id
             tg.name = name
             tg.auto_post = auto_post
+            tg.publish_interval_hours = publish_interval_hours
             await tg.save()
             return tg
         except (DoesNotExist, IntegrityError):

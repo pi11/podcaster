@@ -1,5 +1,7 @@
 {% if p.is_posted %}
 Загружен в TG!
+{% elif p.scheduled_at %}
+<span style="line-height: 3;" class="status active" title="{{ p.scheduled_at }}">🕒&nbsp;Запланирован на {{ p.get_scheduled() }}</span>
 {% else %}
 <div id="updates-container" style="margin-top:5px;"
          hx-get="/podcasts/status/{{ p.id }}"

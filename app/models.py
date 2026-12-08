@@ -73,6 +73,8 @@ class TgChannel(models.Model):
     name = fields.CharField(max_length=100)
     tg_id = fields.CharField(max_length=30, unique=True)
     auto_post = fields.BooleanField(default=False)
+    # Minimum hours between scheduled publications in this channel.
+    publish_interval_hours = fields.IntField(default=6)
 
     # message_template = fields.CharField(max_length=250, default="{{ title }}\nИсточник: {{ url }}\n")
     def __str__(self):
@@ -141,6 +143,8 @@ class Podcast(models.Model):
     is_active = fields.BooleanField(default=True)
     is_posted = fields.BooleanField(default=False)
     is_awaiting_post = fields.BooleanField(default=False)
+    # When set together with is_awaiting_post, the bot posts no earlier than this.
+    scheduled_at = fields.DatetimeField(null=True)
     is_processed = fields.BooleanField(default=False)
     is_downloaded = fields.BooleanField(default=False)
 
@@ -164,6 +168,9 @@ class Podcast(models.Model):
 
     def get_date(self):
         return humanizeTimeDiff(self.publication_date)
+
+    def get_scheduled(self):
+        return self.scheduled_at.strftime("%d.%m.%Y %H:%M") if self.scheduled_at else ""
 
     def get_size_mb(self):
         return f"{self.filesize / 1000 / 1000:.2f} MB"

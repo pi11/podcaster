@@ -19,7 +19,12 @@ from telegram.request import HTTPXRequest
 
 # App specific imports
 from app.models import Moderator, Podcast, Source, TgChannel
-from app.services import PodcastService, SourceService
+from app.services import (
+    PUBLISH_INTERVAL_MAX_HOURS,
+    PodcastService,
+    SourceService,
+    parse_publish_interval,
+)
 from app.config import TG_TOKEN, TG_CHANNEL
 from app.utils.helpers import close_db, init_db, extract_hashtags
 
@@ -49,6 +54,8 @@ async def help_command(update: Update, context: CallbackContext) -> None:
         "/list — готовые записи для вашего канала\n"
         "Ссылка на YouTube — скачать и обработать аудио\n"
         "/addchannel URL [название] — добавить YouTube-канал\n"
+        "/queue — запланированные публикации\n"
+        "/speed [часы] — показать или изменить скорость публикации\n"
         "/channels — каналы (только администратор)\n"
         "/addmoderator ID_пользователя ID_канала — назначить редактора\n"
         "/removemoderator ID_пользователя — удалить редактора"
@@ -393,6 +400,7 @@ async def list_command(update: Update, context: CallbackContext) -> None:
     for podcast in podcasts:
         buttons = InlineKeyboardMarkup([[
             InlineKeyboardButton("Загрузить", callback_data=f"upload:{podcast.id}"),
+            InlineKeyboardButton("Запланировать", callback_data=f"schedule:{podcast.id}"),
             InlineKeyboardButton("Скрыть", callback_data=f"hide:{podcast.id}"),
         ]])
         title = podcast.name[:250]
@@ -424,8 +432,13 @@ async def podcast_action(update: Update, context: CallbackContext) -> None:
         await query.answer("Запись больше не доступна.", show_alert=True)
         return
     if action == "upload":
-        changed = await ready_query(moderator.tg_channel_id).filter(id=podcast_id).update(is_awaiting_post=True)
+        changed = await ready_query(moderator.tg_channel_id).filter(id=podcast_id).update(is_awaiting_post=True, scheduled_at=None)
         result = "Поставлено в очередь на публикацию."
+    elif action == "schedule":
+        scheduled = await PodcastService.schedule(podcast_id, tg_channel_id=moderator.tg_channel_id)
+        changed = scheduled is not None and scheduled.scheduled_at is not None
+        if changed:
+            result = f"Публикация запланирована на {scheduled.get_scheduled()}."
     elif action == "hide":
         changed = await ready_query(moderator.tg_channel_id).filter(id=podcast_id).update(is_active=False)
         result = "Запись скрыта."
@@ -438,6 +451,54 @@ async def podcast_action(update: Update, context: CallbackContext) -> None:
     await query.answer(result)
     await query.edit_message_reply_markup(reply_markup=None)
     await query.message.reply_text(result)
+
+
+async def speed_command(update: Update, context: CallbackContext) -> None:
+    """Show or change the moderator's channel publish interval in hours."""
+    moderator = await moderator_for(update)
+    if moderator is None:
+        await update.effective_message.reply_text("Доступ запрещён. Ваш Telegram ID: " + str(update.effective_user.id))
+        return
+    channel = await TgChannel.get(id=moderator.tg_channel_id)
+    if not context.args:
+        await update.message.reply_text(
+            f"Скорость публикации канала «{channel.name}»: раз в {channel.publish_interval_hours} ч.\n"
+            "Изменить: /speed ЧАСЫ"
+        )
+        return
+    hours = parse_publish_interval(context.args[0]) if len(context.args) == 1 else None
+    if hours is None:
+        await update.message.reply_text(f"Формат: /speed ЧАСЫ (целое число от 1 до {PUBLISH_INTERVAL_MAX_HOURS}).")
+        return
+    channel.publish_interval_hours = hours
+    await channel.save(update_fields=["publish_interval_hours"])
+    await update.message.reply_text(
+        f"Скорость публикации канала «{channel.name}»: раз в {hours} ч. "
+        "Применяется к новым запланированным записям."
+    )
+
+
+async def queue_command(update: Update, context: CallbackContext) -> None:
+    """List the moderator's channel podcasts scheduled for publication."""
+    moderator = await moderator_for(update)
+    if moderator is None:
+        await update.effective_message.reply_text("Доступ запрещён. Ваш Telegram ID: " + str(update.effective_user.id))
+        return
+    scheduled = await Podcast.filter(
+        tg_channel_id=moderator.tg_channel_id,
+        is_active=True,
+        is_posted=False,
+        is_awaiting_post=True,
+        scheduled_at__isnull=False,
+    ).order_by("scheduled_at", "id")
+    if not scheduled:
+        await update.message.reply_text("Запланированных публикаций нет.")
+        return
+    lines = [f"{podcast.get_scheduled()} — {podcast.name[:100]}" for podcast in scheduled[:50]]
+    await update.message.reply_text(
+        f"Запланировано: {len(scheduled)}\n" + "\n".join(lines),
+        disable_web_page_preview=True,
+    )
 
 
 async def download_video(url: str, channel_id: int, message) -> None:
@@ -533,6 +594,8 @@ async def bot_start(application) -> None:
         BotCommand("start", "Начать"), BotCommand("help", "Справка"),
         BotCommand("list", "Готовые записи"),
         BotCommand("addchannel", "Добавить YouTube-канал"),
+        BotCommand("queue", "Запланированные публикации"),
+        BotCommand("speed", "Скорость публикации"),
         BotCommand("channels", "Каналы (администратор)"),
         BotCommand("addmoderator", "Назначить редактора (администратор)"),
         BotCommand("removemoderator", "Удалить редактора (администратор)"),
@@ -595,7 +658,9 @@ def main():
     application.add_handler(CommandHandler("removemoderator", remove_moderator))
     application.add_handler(CommandHandler("list", list_command))
     application.add_handler(CommandHandler("addchannel", add_channel))
-    application.add_handler(CallbackQueryHandler(podcast_action, pattern=r"^(upload|hide):\d+$"))
+    application.add_handler(CommandHandler("speed", speed_command))
+    application.add_handler(CommandHandler("queue", queue_command))
+    application.add_handler(CallbackQueryHandler(podcast_action, pattern=r"^(upload|schedule|hide):\d+$"))
     application.add_handler(MessageHandler(filters.ChatType.PRIVATE & filters.TEXT & ~filters.COMMAND, video_message))
     # application.add_handler(CommandHandler("status", status_command))
     # application.add_handler(CommandHandler("post", post_command))

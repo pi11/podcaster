@@ -80,6 +80,9 @@
           {% endif %}
           
           <button hx-swap="outerHTML" hx-get="/podcasts/post/{{ p.id }}" class="button">Загрузить в TG</button>
+          {% if p.tg_channel_id %}
+          <button hx-swap="outerHTML" hx-post="/podcasts/schedule/{{ p.id }}" class="button">Запланировать публикацию</button>
+          {% endif %}
           
           {% endif %}
         {% endif %}

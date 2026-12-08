@@ -15,6 +15,9 @@ from app.services import (
     PodcastService,
     TgService,
     ProxyService,
+    PUBLISH_INTERVAL_DEFAULT_HOURS,
+    PUBLISH_INTERVAL_MAX_HOURS,
+    parse_publish_interval,
 )
 from app.utils.helpers import inject_template_context as inj
 
@@ -565,6 +568,25 @@ async def podcasts_post(request, podcast_id):
     return await render("podcasts/posted.html", context={"p": podcast})
 
 
+@bp.route("/podcasts/schedule/<podcast_id:int>", methods=["POST"])
+async def podcasts_schedule(request, podcast_id):
+    """Queue a podcast for its channel's next free publication slot."""
+    podcast = await PodcastService.get_by_id(podcast_id)
+    if not podcast:
+        return response.text("Podcast not found", status=404)
+    if not podcast.tg_channel_id:
+        # 200 so htmx swaps the message in place of the button.
+        return response.html(
+            '<span class="status inactive">Сначала выберите TG канал</span>'
+        )
+    scheduled = await PodcastService.schedule(podcast.id)
+    if scheduled is None:
+        return response.html(
+            '<span class="status inactive">Нельзя запланировать</span>'
+        )
+    return await render("podcasts/posted.html", context={"p": scheduled})
+
+
 @bp.route("/podcasts/status/<podcast_id:int>", methods=["GET"])
 async def podcasts_status(request, podcast_id):
     """Get posting status"""
@@ -612,10 +634,22 @@ def parse_tg_form(request):
         return None, "Name and Telegram ID are required"
     if len(tg_id) > 30 or len(name) > 100:
         return None, "Name or Telegram ID is too long"
+    interval = request.form.get("publish_interval_hours")
+    interval = (
+        PUBLISH_INTERVAL_DEFAULT_HOURS
+        if interval in (None, "")
+        else parse_publish_interval(interval)
+    )
+    if interval is None:
+        return None, (
+            f"Publish interval must be a whole number of hours "
+            f"from 1 to {PUBLISH_INTERVAL_MAX_HOURS}"
+        )
     return {
         "tg_id": tg_id,
         "name": name,
         "auto_post": bool(request.form.get("auto_post")),
+        "publish_interval_hours": interval,
     }, None
 
 

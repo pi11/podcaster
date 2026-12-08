@@ -20,6 +20,7 @@ function toggleTgEdit(channelId, cancel = false) {
                     <th>Название</th>
                     <th>Telegram ID</th>
                     <th>Автопостинг</th>
+                    <th>Скорость публикации</th>
                     <th>Источники</th>
                     <th>Actions</th>
                 </tr>
@@ -60,6 +61,18 @@ function toggleTgEdit(channelId, cancel = false) {
                        maxlength="30"
                        required
                        placeholder="ID канала...">
+            </div>
+
+            <div class="form-group">
+                <label for="publish_interval_hours">Скорость публикации (часов между постами)</label>
+                <input type="number"
+                       id="publish_interval_hours"
+                       name="publish_interval_hours"
+                       min="1"
+                       max="720"
+                       step="1"
+                       value="6"
+                       required>
             </div>
 
                 <input type="checkbox" id="auto_post" name="auto_post" value="check">
