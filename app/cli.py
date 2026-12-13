@@ -40,14 +40,16 @@ MAX_VIDEOS_PER_CHANNEL = 20
 MAX_VIDEO_AGE_DAYS = 1400
 DOWNLOAD_AUDIO_QUALITY = "64"
 POT_PROVIDER_URL = os.getenv("POT_PROVIDER_URL", "http://127.0.0.1:4416")
-YOUTUBE_PLAYER_CLIENT = "tv_simply"
-# Work around the current YouTube `main` player n-challenge failure until the
-# yt-dlp release with the `tv` default is installed.
-YOUTUBE_PLAYER_JS_VARIANT = os.getenv("YOUTUBE_PLAYER_JS_VARIANT", "tv")
+# "default" lets yt-dlp pick its current client set, which tracks YouTube's
+# changes across releases better than a hardcoded client.
+YOUTUBE_PLAYER_CLIENT = os.getenv("YOUTUBE_PLAYER_CLIENT", "default").strip() or "default"
+# Empty means yt-dlp's own choice. Forcing a variant (e.g. "tv") can produce
+# media URLs that Googlevideo rejects with 403.
+YOUTUBE_PLAYER_JS_VARIANT = os.getenv("YOUTUBE_PLAYER_JS_VARIANT", "").strip()
 YOUTUBE_FALLBACK_CLIENTS = tuple(
     client.strip()
     for client in os.getenv(
-        "YOUTUBE_FALLBACK_CLIENTS", "mweb,android_vr,web_safari"
+        "YOUTUBE_FALLBACK_CLIENTS", "tv_simply,mweb,android_vr,web_safari"
     ).split(",")
     if client.strip()
 )
@@ -114,6 +116,10 @@ def add_youtube_extractor_arguments(
     command: list[str], logger, player_client: str = YOUTUBE_PLAYER_CLIENT
 ) -> list[str]:
     """Configure automatic PO tokens for YouTube media requests."""
+    youtube_args = f"youtube:player_client={player_client}"
+    if YOUTUBE_PLAYER_JS_VARIANT:
+        youtube_args += f";player_js_variant={YOUTUBE_PLAYER_JS_VARIANT}"
+    youtube_args += ";pot_trace=true"
     command.extend(
         [
             "--impersonate",
@@ -121,7 +127,7 @@ def add_youtube_extractor_arguments(
             "--remote-components",
             "ejs:github",
             "--extractor-args",
-            f"youtube:player_client={player_client};player_js_variant={YOUTUBE_PLAYER_JS_VARIANT};pot_trace=true",
+            youtube_args,
             "--extractor-args",
             f"youtubepot-bgutilhttp:base_url={POT_PROVIDER_URL}",
         ]
@@ -1004,7 +1010,11 @@ def get_video_info(url, proxy: Optional[str] = None, logger=None):
         "extractor_args": {
             "youtube": {
                 "player_client": [YOUTUBE_PLAYER_CLIENT],
-                "player_js_variant": [YOUTUBE_PLAYER_JS_VARIANT],
+                **(
+                    {"player_js_variant": [YOUTUBE_PLAYER_JS_VARIANT]}
+                    if YOUTUBE_PLAYER_JS_VARIANT
+                    else {}
+                ),
                 "pot_trace": ["true"],
             },
             "youtubepot-bgutilhttp": {"base_url": [POT_PROVIDER_URL]},
@@ -1086,7 +1096,7 @@ def download_audio(video_url, output_path, quality="64", proxy=None, logger=None
         # before giving up on the current network route.
         output_template = os.path.join(output_path, "%(id)s.%(ext)s")
         strategies = [
-            (YOUTUBE_PLAYER_CLIENT, "bestaudio"),
+            (YOUTUBE_PLAYER_CLIENT, "bestaudio/best"),
             *((client, "bestaudio/best") for client in YOUTUBE_FALLBACK_CLIENTS),
         ]
         last_error = None

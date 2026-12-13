@@ -45,10 +45,13 @@ TG_ADMIN_IDS=123456789
 DEBUG=False
 MEDIA_DIR=media
 POT_PROVIDER_URL=http://127.0.0.1:4416
-# Cookie-free clients tried after the primary tv_simply download fails
-YOUTUBE_FALLBACK_CLIENTS=mweb,android_vr,web_safari
-# YouTube player JS variant used for n/sig deciphering
-YOUTUBE_PLAYER_JS_VARIANT=tv
+# Primary yt-dlp player client; "default" uses yt-dlp's own current choice
+YOUTUBE_PLAYER_CLIENT=default
+# Cookie-free clients tried after the primary download fails
+YOUTUBE_FALLBACK_CLIENTS=tv_simply,mweb,android_vr,web_safari
+# Optional YouTube player JS variant; leave empty to let yt-dlp choose
+# (forcing "tv" currently causes Googlevideo 403s)
+YOUTUBE_PLAYER_JS_VARIANT=
 ```
 
 ### Database Initialization
