@@ -1,0 +1,24 @@
+[Unit]
+Description=Podcaster web panel
+Wants=network-online.target
+After=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=podcaster
+Group=podcaster
+WorkingDirectory=/data2/podcaster
+# The app reads /data2/podcaster/.env itself. Values set here override it.
+Environment=PYTHONUNBUFFERED=1
+Environment=DEBUG=False
+Environment=HOST=0.0.0.0
+Environment=PORT=8002
+ExecStart=/data2/podcaster/.venv/bin/python web.py
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

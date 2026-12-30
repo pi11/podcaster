@@ -36,7 +36,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
-BOT_PROXY = "socks5://127.0.0.1:10808"
+# Proxy for Telegram API requests; empty means a direct connection
+BOT_PROXY = os.getenv("BOT_PROXY", "").strip() or None
 
 
 async def start(update: Update, context: CallbackContext) -> None:

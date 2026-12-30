@@ -36,12 +36,20 @@ pip install -r requirements.txt
 ```
 
 ### Environment Setup
+Copy the example config; it reads its settings from `.env`:
+```bash
+cp app/config.example.py app/config.py
+```
+
 Create a `.env` file:
 ```env
 DB_URL=postgres://username:password@localhost:5432/podcaster
 TG_TOKEN=your_telegram_bot_token
 TG_CHANNEL=@your_channel_name
 TG_ADMIN_IDS=123456789
+# Optional proxy for the bot's Telegram requests; leave empty to connect directly
+# Example: socks5://127.0.0.1:10808
+BOT_PROXY=
 # Password for the web panel (required to start web.py)
 WEB_PASSWORD=choose_a_long_password
 DEBUG=False
@@ -160,7 +168,7 @@ before processing channels and warns if the `mweb` fallback will be unavailable.
 ### Run Web Interface
 ```bash
 python web.py
-# Available at http://localhost:8000
+# Available at http://localhost:8002
 ```
 
 The panel asks for `WEB_PASSWORD` from `.env` and keeps you signed in for 30 days.
@@ -172,6 +180,10 @@ Restart `web.py` after changing the password; this also signs everyone out.
 ```bash
 python tg_bot.py
 ```
+
+### Run as systemd Services
+Example units for the web panel, Telegram bot, and PO-token provider, with
+installation steps, are in [deploy/systemd](deploy/systemd/README.md).
 
 ## Features
 

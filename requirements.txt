@@ -4,7 +4,7 @@ aerich==0.10.1
 click
 aiohttp
 tortoise-orm[asyncpg]==1.1.8
-python-telegram-bot[job-queue]
+python-telegram-bot[job-queue,socks]
 pillow
 slugify
 yt-dlp

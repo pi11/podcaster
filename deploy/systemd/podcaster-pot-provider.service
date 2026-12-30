@@ -1,0 +1,21 @@
+[Unit]
+Description=Podcaster YouTube PO-token provider
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=podcaster
+Group=podcaster
+WorkingDirectory=/data2/podcaster
+# Must contain node 22 or newer
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+ExecStart=/data2/podcaster/scripts/start-pot-provider.sh
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target
