@@ -42,6 +42,8 @@ DB_URL=postgres://username:password@localhost:5432/podcaster
 TG_TOKEN=your_telegram_bot_token
 TG_CHANNEL=@your_channel_name
 TG_ADMIN_IDS=123456789
+# Password for the web panel (required to start web.py)
+WEB_PASSWORD=choose_a_long_password
 DEBUG=False
 MEDIA_DIR=media
 POT_PROVIDER_URL=http://127.0.0.1:4416
@@ -160,6 +162,9 @@ before processing channels and warns if the `mweb` fallback will be unavailable.
 python web.py
 # Available at http://localhost:8000
 ```
+
+The panel asks for `WEB_PASSWORD` from `.env` and keeps you signed in for 30 days.
+Restart `web.py` after changing the password; this also signs everyone out.
 
 ![Web Interface Example](web-1.png)
 

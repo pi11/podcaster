@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Вход — Панель управления</title>
+    <link rel="stylesheet" href="{{ STATIC_URL }}css/normalize.css" />
+    <link rel="stylesheet" href="{{ STATIC_URL }}css/main.css?v18" />
+</head>
+<body>
+    <form class="form-container" method="post" action="/login" style="max-width: 360px; margin: 15vh auto 0;">
+        <h2 class="form-title">Панель управления</h2>
+        {% if error %}<p role="alert" style="color: #c0392b; margin-bottom: 12px;">{{ error }}</p>{% endif %}
+        <div class="form-group">
+            <label for="password">Пароль</label>
+            <input type="password" id="password" name="password" autocomplete="current-password" required autofocus>
+        </div>
+        <button type="submit" class="btn">Войти</button>
+    </form>
+</body>
+</html>
