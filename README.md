@@ -182,7 +182,7 @@ python tg_bot.py
 ```
 
 ### Run as systemd Services
-Example units for the web panel, Telegram bot, and PO-token provider, with
+Example units for the web panel, Telegram bot, PO-token provider, and daily download, with
 installation steps, are in [deploy/systemd](deploy/systemd/README.md).
 
 ## Features

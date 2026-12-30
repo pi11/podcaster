@@ -1,0 +1,18 @@
+[Unit]
+Description=Podcaster daily download and processing
+Wants=network-online.target podcaster-pot-provider.service
+After=network-online.target postgresql.service podcaster-pot-provider.service
+
+# Started by podcaster-daily.timer, so there is no [Install] section
+[Service]
+Type=oneshot
+User=podcaster
+Group=podcaster
+WorkingDirectory=/data2/podcaster
+Environment=PYTHONUNBUFFERED=1
+# Must contain ffmpeg and node; daily.sh adds the virtualenv itself
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+ExecStart=/data2/podcaster/scripts/daily.sh
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full

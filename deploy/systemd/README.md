@@ -5,6 +5,7 @@
 | `podcaster-web.service` | `web.py`, the web panel | 8002 |
 | `podcaster-bot.service` | `tg_bot.py`, the Telegram bot | none |
 | `podcaster-pot-provider.service` | `scripts/start-pot-provider.sh`, YouTube PO tokens | 4416 |
+| `podcaster-daily.timer` | `scripts/daily.sh` once a day, via `podcaster-daily.service` | none |
 
 The examples assume the project is in `/data2/podcaster`, its virtualenv is in
 `/data2/podcaster/.venv`, and the services run as the user `podcaster`.
@@ -53,15 +54,15 @@ example `BOT_PROXY=socks5://127.0.0.1:10808`.
 ## 2. Install the services
 
 ```bash
-sudo cp deploy/systemd/*.service /etc/systemd/system/
+sudo cp deploy/systemd/*.service deploy/systemd/*.timer /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now podcaster-pot-provider podcaster-web podcaster-bot
+sudo systemctl enable --now podcaster-pot-provider podcaster-web podcaster-bot podcaster-daily.timer
 ```
 
 For a different path, replace it while copying:
 
 ```bash
-for unit in deploy/systemd/*.service; do
+for unit in deploy/systemd/*.service deploy/systemd/*.timer; do
   sed 's#/data2/podcaster#/opt/podcaster#g' "$unit" |
     sudo tee "/etc/systemd/system/$(basename "$unit")" >/dev/null
 done
@@ -82,6 +83,19 @@ journalctl -u podcaster-bot -f
 Port 4416 has no authentication and the provider listens on all interfaces, so
 block it from outside with your firewall. If a reverse proxy on the same machine
 serves the panel, set `HOST=127.0.0.1` in `podcaster-web.service`.
+
+## Daily download
+
+The timer downloads new episodes from all active sources and processes them
+every day at about 04:00 server time. Change `OnCalendar` in
+`podcaster-daily.timer` to use another time. Remove any old cron entry for
+`daily.sh` so it does not run twice.
+
+```bash
+systemctl list-timers podcaster-daily.timer           # next run
+sudo systemctl start --no-block podcaster-daily       # run now
+journalctl -u podcaster-daily -f                      # follow the log
+```
 
 ## Updating
 
